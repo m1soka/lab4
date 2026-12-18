@@ -25,7 +25,12 @@ AES_MARKER = b"AESGCM|"
 
 def paquetes_pcap(ruta: Path):
     """Itera (numero_de_trama, TCP payload) sobre PCAP clásico (no pcapng)."""
-    data = ruta.read_bytes()
+    for numero, contenido, _, _ in tramas_tcp(ruta.read_bytes()):
+        yield numero, contenido
+
+
+def tramas_tcp(data: bytes):
+    """Itera número, carga TCP, fin del registro y bytes extra tras el paquete IP."""
     if len(data) < 24:
         raise ValueError("El archivo no contiene una cabecera PCAP válida")
     endian = {
@@ -77,6 +82,7 @@ def paquetes_pcap(ruta: Path):
         ip_total = int.from_bytes(ip[2:4], "big")
         if ip_total < ihl + 20 or len(ip) < ip_total:
             continue
+        relleno = len(ip) - ip_total
         ip = ip[:ip_total]
         tcp = ip[ihl:]
         thl = (tcp[12] >> 4) * 4
@@ -84,7 +90,7 @@ def paquetes_pcap(ruta: Path):
             continue
         contenido = tcp[thl:]
         if contenido:
-            yield numero, contenido
+            yield numero, contenido, pos, relleno
 
 
 def resolver(ruta_pcap: Path, ruta_privada: Path, ruta_publica: Path | None):
